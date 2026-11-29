@@ -28,6 +28,7 @@ import { parseNodeBandwidth } from '@/utils/nodeBandwidth'
 import { isNodeCardPanelDefaultMode, parseNodeCardPanelConfigs } from '@/utils/nodeCardPanel'
 import { parseNodeControls } from '@/utils/nodeControl'
 import { parseNodeOwnedSince } from '@/utils/nodeOwnedSince'
+import { parseNodeSpecs } from '@/utils/nodeSpecs'
 import { normalizeThemeSettings, resolveThemeBackgroundSource } from '@/utils/themeSettings'
 import { parseTrafficPools } from '@/utils/trafficPool'
 import {
@@ -235,6 +236,9 @@ const useAppStore = defineStore('app', () => {
 
   /** 几台共用一份流量的组（主题设置 trafficPools），组里每张卡显示整组合计。 */
   const trafficPools = computed(() => parseTrafficPools(themeSettings.value.trafficPools))
+
+  /** 每台的标称内存/硬盘和流量重置日（主题设置 nodeSpecs）。 */
+  const nodeSpecs = computed(() => parseNodeSpecs(themeSettings.value.nodeSpecs))
 
   const carrierPingRegion = computed<string>(() => {
     const value = readStringSetting(themeSettings.value, 'carrierPingRegion')
@@ -556,6 +560,7 @@ const useAppStore = defineStore('app', () => {
     nodeOwnedSince,
     nodeBandwidth,
     trafficPools,
+    nodeSpecs,
     carrierPingRegion,
     generalCardEnabledMap,
     generalCardOrder,

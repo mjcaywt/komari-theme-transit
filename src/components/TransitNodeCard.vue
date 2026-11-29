@@ -14,6 +14,7 @@ import { formatMbps, formatTrafficLimit, resolveBandwidth, trafficModeLabel } fr
 import { getDiskPercentage, getMemoryPercentage, getTrafficUsed } from '@/utils/nodeMetricsHelper'
 import { getOwnedDays, resolveOwnedSince } from '@/utils/nodeOwnedSince'
 import { getConfiguredNodeRole, getNodeRole } from '@/utils/nodeRoleHelper'
+import { formatMemoryUsed, nominalDiskText, nominalMemoryText, trafficResetText } from '@/utils/nodeSpecs'
 import { getOSImage, getOSName } from '@/utils/osImageHelper'
 import { getRegionCode, getRegionDisplayName } from '@/utils/regionHelper'
 import { parseNodeRouteTag } from '@/utils/routeTag'
@@ -32,33 +33,44 @@ const isSilenced = computed(() => Boolean(nodeControl.value?.silenceUntil))
 
 const memoryPercentage = computed(() => getMemoryPercentage(props.node))
 const diskPercentage = computed(() => getDiskPercentage(props.node))
-// 共用流量组（主题设置 trafficPools）：这一行显示整组合计 / 组上限，本机用量写在下面小注里。
+// 流量一行：
+//  - 共用流量组（主题设置 trafficPools）：本机 / 组合计 / 组上限，百分比按组合计；
+//  - 有上限：用量 / 上限（按 Komari 的计费方式）；
+//  - 不限量：上下行合计 / ∞。
 const trafficPool = computed(() => findTrafficPool(appStore.trafficPools, props.node.uuid))
 const poolUsage = computed(() => trafficPool.value ? getTrafficPoolUsage(trafficPool.value, nodesStore.nodesByUuid) : null)
-const nodeTrafficUsed = computed(() => trafficPool.value
-  ? getTrafficUsed({ net_total_up: props.node.net_total_up, net_total_down: props.node.net_total_down, traffic_limit_type: trafficPool.value.type })
-  : getTrafficUsed(props.node))
-const trafficUsed = computed(() => poolUsage.value?.used ?? nodeTrafficUsed.value)
 const trafficLimit = computed(() => poolUsage.value?.limit ?? (props.node.traffic_limit || 0))
 const trafficLimited = computed(() => trafficLimit.value > 0)
+const trafficType = computed(() => trafficPool.value?.type ?? (trafficLimited.value ? props.node.traffic_limit_type : 'sum'))
+const nodeTrafficUsed = computed(() => getTrafficUsed({
+  net_total_up: props.node.net_total_up ?? 0,
+  net_total_down: props.node.net_total_down ?? 0,
+  traffic_limit_type: trafficType.value as NodeData['traffic_limit_type'],
+}))
+const trafficUsed = computed(() => poolUsage.value?.used ?? nodeTrafficUsed.value)
 const trafficRealPercentage = computed(() => trafficLimited.value ? trafficUsed.value / trafficLimit.value * 100 : 0)
 // 进度条封顶 100%，文字写真实比例（超额时能看出超了多少）。
 const trafficPercentage = computed(() => Math.min(100, trafficRealPercentage.value))
 const trafficPercentText = computed(() => trafficRealPercentage.value.toFixed(1))
 const trafficLimitText = computed(() => formatTrafficLimit(trafficLimit.value) || formatBytes(trafficLimit.value))
-const trafficMode = computed(() => trafficModeLabel(trafficPool.value?.type ?? props.node.traffic_limit_type))
+const trafficMode = computed(() => trafficModeLabel(trafficType.value))
+const trafficValueText = computed(() => {
+  if (poolUsage.value)
+    return `${formatBytes(nodeTrafficUsed.value)} / ${formatBytes(poolUsage.value.used)} / ${trafficLimitText.value}`
+  return `${formatBytes(nodeTrafficUsed.value)} / ${trafficLimited.value ? trafficLimitText.value : '∞'}`
+})
 
-// 带宽来自主题设置 nodeBandwidth（Mbps）；note 是流量一行下面的小注（比如「东京 3 台共用」）。
+// 标称配置和流量重置日（主题设置 nodeSpecs）；重置日要和探针的 --month-rotate 一致。
+const nodeSpec = computed(() => appStore.nodeSpecs[props.node.uuid])
+const memoryUsedText = computed(() => formatMemoryUsed(props.node.ram, formatBytes))
+const memoryTotalText = computed(() => nominalMemoryText(nodeSpec.value, props.node.mem_total))
+const diskTotalText = computed(() => nominalDiskText(nodeSpec.value, props.node.disk_total))
+const trafficResetLabel = computed(() => trafficResetText(nodeSpec.value, appStore.minuteTick.getTime()))
+
+// 带宽来自主题设置 nodeBandwidth（Mbps）；note 是流量一行下面的小注（目前没用到）。
 const bandwidthPlan = computed(() => appStore.nodeBandwidth[props.node.uuid])
 const bandwidth = computed(() => resolveBandwidth(bandwidthPlan.value, appStore.minuteTick.getTime()))
-const trafficFootnote = computed(() => {
-  const parts: string[] = []
-  if (trafficPool.value)
-    parts.push(`${trafficPool.value.name}合计 · 本机 ${formatBytes(nodeTrafficUsed.value)}`)
-  if (bandwidthPlan.value?.note)
-    parts.push(bandwidthPlan.value.note)
-  return parts.join(' · ')
-})
+const trafficFootnote = computed(() => bandwidthPlan.value?.note ?? '')
 const showPrice = computed(() => appStore.isLoggedIn || !appStore.hidePriceWhenLoggedOut)
 const role = computed(() => getNodeRole(props.node.tags, props.node.groups)
   ?? getConfiguredNodeRole(props.node.name, appStore.topologyRoute))
@@ -253,7 +265,7 @@ const statusEdgeStyle = computed(() => ({ '--node-status-tone': statusEdgeTone.v
         </div>
         <ProgressThin class="mt-1.5" :percentage="memoryPercentage" :status="resourceStatus(memoryPercentage)" :height="3" />
         <div data-node-resource-value class="mt-1 break-words text-[9px] leading-tight tabular-nums text-slate-500 dark:text-slate-600">
-          {{ formatBytes(node.ram) }} / {{ formatBytes(node.mem_total) }}
+          {{ memoryUsedText }} / {{ memoryTotalText }}
         </div>
       </div>
       <div>
@@ -263,7 +275,7 @@ const statusEdgeStyle = computed(() => ({ '--node-status-tone': statusEdgeTone.v
         </div>
         <ProgressThin class="mt-1.5" :percentage="diskPercentage" :status="resourceStatus(diskPercentage)" :height="3" />
         <div data-node-resource-value class="mt-1 break-words text-[9px] leading-tight tabular-nums text-slate-500 dark:text-slate-600">
-          {{ formatBytes(node.disk) }} / {{ formatBytes(node.disk_total) }}
+          {{ formatBytes(node.disk) }} / {{ diskTotalText }}
         </div>
       </div>
     </div>
@@ -333,14 +345,16 @@ const statusEdgeStyle = computed(() => ({ '--node-status-tone': statusEdgeTone.v
             </div>
           </div>
           <div data-node-traffic-row class="node-card-network-row min-w-0 px-2.5 py-1.5">
-            <div class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-              <span class="text-slate-500">流量<template v-if="trafficLimited"> · {{ trafficMode }}</template></span>
-              <span v-if="trafficLimited" data-node-traffic-value class="text-[10px] font-medium tabular-nums text-slate-700 dark:text-slate-200">
-                {{ formatBytes(trafficUsed) }} / {{ trafficLimitText }}<span class="ml-1.5 font-normal" :class="trafficPercentage >= 100 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'">{{ trafficPercentText }}%</span>
-              </span>
-              <span v-else data-node-traffic-value class="text-[10px] font-medium text-slate-700 dark:text-slate-200">不限量</span>
+            <div class="flex min-w-0 items-baseline justify-between gap-2">
+              <span class="min-w-0 truncate text-slate-500">流量 · {{ trafficMode }}</span>
+              <span v-if="trafficResetLabel" data-node-traffic-reset class="shrink-0 whitespace-nowrap tabular-nums text-slate-500">{{ trafficResetLabel }}</span>
             </div>
-            <ProgressThin v-if="trafficLimited" class="mt-1" :percentage="trafficPercentage" :status="resourceStatus(trafficPercentage)" :height="3" />
+            <div class="mt-0.5 flex min-w-0 items-baseline justify-between gap-2">
+              <span data-node-traffic-value class="min-w-0 break-words text-[10px] font-medium tabular-nums text-slate-700 dark:text-slate-200">{{ trafficValueText }}</span>
+              <span v-if="trafficLimited" data-node-traffic-percent class="shrink-0 text-[10px] tabular-nums" :class="trafficPercentage >= 100 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'">{{ trafficPercentText }}%</span>
+            </div>
+            <!-- 不限量也画一条空轨道，同一排卡片的高度和线条对齐 -->
+            <ProgressThin class="mt-1" :percentage="trafficLimited ? trafficPercentage : 0" :status="trafficLimited ? resourceStatus(trafficPercentage) : 'default'" :height="3" />
             <div v-if="trafficFootnote" data-node-traffic-note class="mt-1 break-words text-[8px] text-slate-500">
               {{ trafficFootnote }}
             </div>
