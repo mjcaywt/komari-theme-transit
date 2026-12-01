@@ -7,7 +7,7 @@ import { useNodePingStats } from '@/composables/useNodePingStats'
 import { PING_SUMMARY_MAX_COUNT } from '@/constants/load'
 import { useAppStore } from '@/stores/app'
 import { formatBytesWithConfig, getUptimeDays } from '@/utils/helper'
-import { nodeCardPanelModeLabel, resolveNodeCardPanelMode } from '@/utils/nodeCardPanel'
+import { nodeCardPanelModeLabel, resolveNodeCardPanelMode, resolvePingRowSource } from '@/utils/nodeCardPanel'
 import { getDiskPercentage, getTrafficUsed, getTrafficUsedPercentage, hasTrafficLimit } from '@/utils/nodeMetricsHelper'
 
 const props = defineProps<{ node: NodeData }>()
@@ -41,7 +41,9 @@ const pingStatsHours = computed(() => {
 const CUSTOM_PING_DOT_CLASSES = ['bg-rose-500', 'bg-blue-500', 'bg-emerald-500']
 const customPingRows = Array.from({ length: 3 }, (_, index) => {
   const taskName = computed(() => config.value.pingTasks?.[index] ?? '')
-  const ping = useNodePingStats(() => props.node.uuid, {
+  // a row may be measured by another node toward this one (theme setting nodeCardPanels → pingFrom)
+  const source = computed(() => resolvePingRowSource(config.value, taskName.value, props.node.uuid))
+  const ping = useNodePingStats(() => source.value.node, {
     hours: pingStatsHours,
     enabled: () => pingStatsEnabled.value && Boolean(taskName.value),
     maxCount: PING_SUMMARY_MAX_COUNT,
@@ -50,9 +52,10 @@ const customPingRows = Array.from({ length: 3 }, (_, index) => {
   })
   return {
     taskName,
+    label: computed(() => source.value.label),
     dotClass: CUSTOM_PING_DOT_CLASSES[index],
     bars: computed(() => {
-      const label = taskName.value
+      const label = source.value.label
       const key = `ping-${index}`
       const base = ping.history.value.length
         ? buildHistoryBars(label, key, ping.history.value, 'latency')
@@ -143,8 +146,8 @@ function lossTone(loss: string, commonMode = false): string {
       </div>
       <div v-if="visibleCustomPingRows.length" class="space-y-1">
         <div v-for="row in visibleCustomPingRows" :key="row.taskName.value" data-node-custom-ping-row class="grid min-w-0 grid-cols-[26px_minmax(24px,1fr)_minmax(38px,auto)_minmax(34px,auto)] items-center gap-1 text-[8px] leading-none">
-          <span class="flex min-w-0 items-center gap-1 text-slate-500" :title="row.taskName.value"><i class="size-1.5 shrink-0 rounded-full" :class="row.dotClass" /><span class="truncate">{{ row.taskName.value }}</span></span>
-          <CarrierPingSamples :bars="row.bars.value.slice(-12)" :label="`${row.taskName.value}延迟`" />
+          <span class="flex min-w-0 items-center gap-1 text-slate-500" :title="row.taskName.value"><i class="size-1.5 shrink-0 rounded-full" :class="row.dotClass" /><span class="truncate">{{ row.label.value }}</span></span>
+          <CarrierPingSamples :bars="row.bars.value.slice(-12)" :label="`${row.label.value}延迟`" />
           <strong class="text-right font-medium tabular-nums text-slate-700 dark:text-slate-200">{{ row.latency.value.replace(' ms', '') }}</strong>
           <strong class="text-right font-medium tabular-nums" :class="lossTone(row.loss.value)">{{ row.loss.value }}</strong>
         </div>

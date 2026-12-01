@@ -12,9 +12,19 @@ export type NodeCardPanelMode
 
 export type NodeCardPanelDefaultMode = Exclude<NodeCardPanelMode, 'ping'>
 
+/** A ping row measured by another node toward this one (e.g. a NAT box whose own probes are answered locally). */
+export interface PingRowSource {
+  /** uuid of the node that runs the task */
+  node: string
+  /** row label shown instead of the task name */
+  label?: string
+}
+
 export interface NodeCardPanelConfig {
   mode: NodeCardPanelMode
   pingTasks?: string[]
+  /** task name → which node's records hold it; tasks not listed are read from the card's own node */
+  pingFrom?: Record<string, PingRowSource>
 }
 
 export type NodeCardPanelConfigs = Record<string, NodeCardPanelConfig>
@@ -34,6 +44,8 @@ const PANEL_MODES = new Set<NodeCardPanelMode>(NODE_CARD_PANEL_OPTIONS.map(optio
 const MAX_NODE_PANEL_CONFIGS = 5_000
 const MAX_PING_TASKS = 3
 const MAX_TASK_NAME_LENGTH = 160
+const MAX_PING_LABEL_LENGTH = 12
+const MAX_NODE_ID_LENGTH = 64
 const STORAGE_ROLE_PATTERN = /storage|backup|archive|nas|存储|备份|归档/
 const UNSAFE_CONFIG_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
@@ -53,6 +65,40 @@ function normalizePingTasks(value: unknown): string[] {
     .map(task => task.trim())
     .filter(task => task.length > 0 && task.length <= MAX_TASK_NAME_LENGTH))]
     .slice(0, MAX_PING_TASKS)
+}
+
+function normalizePingFrom(value: unknown, pingTasks: string[]): Record<string, PingRowSource> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return undefined
+  const result: Record<string, PingRowSource> = {}
+  for (const task of pingTasks) {
+    if (!Object.hasOwn(value, task))
+      continue
+    const raw = (value as Record<string, unknown>)[task]
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+      continue
+    const item = raw as Record<string, unknown>
+    const node = typeof item.node === 'string' ? item.node.trim() : ''
+    if (!node || node.length > MAX_NODE_ID_LENGTH || UNSAFE_CONFIG_KEYS.has(node))
+      continue
+    const label = typeof item.label === 'string' ? item.label.trim().slice(0, MAX_PING_LABEL_LENGTH) : ''
+    result[task] = label ? { node, label } : { node }
+  }
+  return Object.keys(result).length ? result : undefined
+}
+
+function buildConfig(mode: NodeCardPanelMode, rawPingTasks: unknown, rawPingFrom: unknown): NodeCardPanelConfig {
+  const pingTasks = normalizePingTasks(rawPingTasks)
+  if (!pingTasks.length)
+    return { mode }
+  const pingFrom = normalizePingFrom(rawPingFrom, pingTasks)
+  return pingFrom ? { mode, pingTasks, pingFrom } : { mode, pingTasks }
+}
+
+/** Which node's ping records hold a row's task, and the label to show for it. */
+export function resolvePingRowSource(config: NodeCardPanelConfig, taskName: string, ownNodeUuid: string): { node: string, label: string } {
+  const source = config.pingFrom?.[taskName]
+  return { node: source?.node ?? ownNodeUuid, label: source?.label ?? taskName }
 }
 
 function readNodeCardPanelMap(value: unknown): Record<string, unknown> | null {
@@ -79,8 +125,7 @@ export function parseNodeCardPanelConfigs(value: unknown): NodeCardPanelConfigs 
     const source = raw as Record<string, unknown>
     if (!isNodeCardPanelMode(source.mode))
       continue
-    const pingTasks = normalizePingTasks(source.pingTasks)
-    result[uuid] = pingTasks.length ? { mode: source.mode, pingTasks } : { mode: source.mode }
+    result[uuid] = buildConfig(source.mode, source.pingTasks, source.pingFrom)
   }
   return result
 }
@@ -141,8 +186,7 @@ export function updateNodeCardPanelConfig(
     return next
   }
 
-  const pingTasks = normalizePingTasks(config.pingTasks)
-  next[uuid] = pingTasks.length ? { mode: config.mode, pingTasks } : { mode: config.mode }
+  next[uuid] = buildConfig(config.mode, config.pingTasks, config.pingFrom)
   return next
 }
 

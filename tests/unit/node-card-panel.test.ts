@@ -4,6 +4,7 @@ import {
   mergeNodeCardPanelConfigs,
   parseNodeCardPanelConfigs,
   resolveNodeCardPanelMode,
+  resolvePingRowSource,
   serializeNodeCardPanelConfigs,
   updateNodeCardPanelConfig,
 } from '../../src/utils/nodeCardPanel'
@@ -85,5 +86,43 @@ describe('node card panel configuration', () => {
     expect(resolveNodeCardPanelMode(node({ groups: ['备份'] }), { mode: 'auto' }, false)).toBe('storage')
     expect(resolveNodeCardPanelMode(node(), { mode: 'auto' }, false)).toBe('system')
     expect(resolveNodeCardPanelMode(node(), { mode: 'compact' }, true)).toBe('compact')
+  })
+})
+
+describe('pingFrom (rows measured by another node)', () => {
+  const raw = JSON.stringify({
+    nat: {
+      mode: 'ping',
+      pingTasks: ['日本→懒猫KR', '香港→懒猫KR', '自己'],
+      pingFrom: {
+        '日本→懒猫KR': { node: 'dzp', label: '日本' },
+        '香港→懒猫KR': { node: 'jinx' },
+        '不在列表': { node: 'x', label: 'x' },
+        '自己': 'junk',
+      },
+    },
+    bad: { mode: 'ping', pingTasks: ['a'], pingFrom: { a: { node: '__proto__' } } },
+  })
+
+  test('keeps sources only for listed tasks with a valid node id', () => {
+    const configs = parseNodeCardPanelConfigs(raw)
+    expect(configs.nat?.pingFrom).toEqual({
+      '日本→懒猫KR': { node: 'dzp', label: '日本' },
+      '香港→懒猫KR': { node: 'jinx' },
+    })
+    expect(configs.bad).toEqual({ mode: 'ping', pingTasks: ['a'] })
+  })
+
+  test('a row reads the source node and its label, else the card node and the task name', () => {
+    const config = parseNodeCardPanelConfigs(raw).nat!
+    expect(resolvePingRowSource(config, '日本→懒猫KR', 'nat')).toEqual({ node: 'dzp', label: '日本' })
+    expect(resolvePingRowSource(config, '香港→懒猫KR', 'nat')).toEqual({ node: 'jinx', label: '香港→懒猫KR' })
+    expect(resolvePingRowSource(config, '自己', 'nat')).toEqual({ node: 'nat', label: '自己' })
+  })
+
+  test('editing the card in the panel dialog keeps pingFrom on the server copy', () => {
+    const merged = mergeNodeCardPanelConfigs(raw, current => updateNodeCardPanelConfig(current, 'nat', { mode: 'ping', pingTasks: ['日本→懒猫KR'] }))
+    expect((merged.nat as Record<string, unknown>).pingFrom).toBeDefined()
+    expect(parseNodeCardPanelConfigs(merged).nat?.pingFrom).toEqual({ '日本→懒猫KR': { node: 'dzp', label: '日本' } })
   })
 })
