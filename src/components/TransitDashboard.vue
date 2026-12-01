@@ -93,6 +93,9 @@ onMounted(() => {
 
       <TransitAlertStrip :nodes="nodes" />
 
+      <!-- region tabs (HomeView) sit between the alert strip and the route panel -->
+      <slot />
+
       <NetworkTopology v-if="appStore.topologyEnabled" embedded :nodes="nodes" />
     </div>
   </section>

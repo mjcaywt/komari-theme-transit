@@ -28,6 +28,7 @@ import { parseNodeBandwidth } from '@/utils/nodeBandwidth'
 import { isNodeCardPanelDefaultMode, parseNodeCardPanelConfigs } from '@/utils/nodeCardPanel'
 import { parseNodeControls } from '@/utils/nodeControl'
 import { parseNodeOwnedSince } from '@/utils/nodeOwnedSince'
+import { parseNodeProviders } from '@/utils/nodeProviders'
 import { parseNodeSpecs } from '@/utils/nodeSpecs'
 import { normalizeThemeSettings, resolveThemeBackgroundSource } from '@/utils/themeSettings'
 import { parseTrafficPools } from '@/utils/trafficPool'
@@ -77,6 +78,7 @@ const useAppStore = defineStore('app', () => {
   const lang = ref<Lang>('zh-CN')
   const { publicSettings, publicSettingsEpoch, applyPublicSettings, applyFetchedPublicSettings } = usePublicSettingsState()
   const nodeSelectedGroup = useStorageAsync<string>('nodeSelectedGroup', 'all', localStorage)
+  const nodeSelectedProvider = useStorageAsync<string>('nodeSelectedProvider', 'all', localStorage)
   const favoriteNodeIds = useStorageAsync<string[]>('theme:favorite-nodes:v1', [], localStorage)
   const isLoggedIn = ref<boolean>(getAuthSession().authenticated)
   const authStatus = ref(getAuthSession().status)
@@ -239,6 +241,9 @@ const useAppStore = defineStore('app', () => {
 
   /** 每台的标称内存/硬盘和流量重置日（主题设置 nodeSpecs）。 */
   const nodeSpecs = computed(() => parseNodeSpecs(themeSettings.value.nodeSpecs))
+
+  /** 首页服务商筛选（主题设置 nodeProviders）。 */
+  const nodeProviders = computed(() => parseNodeProviders(themeSettings.value.nodeProviders))
 
   const carrierPingRegion = computed<string>(() => {
     const value = readStringSetting(themeSettings.value, 'carrierPingRegion')
@@ -526,6 +531,7 @@ const useAppStore = defineStore('app', () => {
     resolvedThemeMode,
     lang,
     nodeSelectedGroup,
+    nodeSelectedProvider,
     favoriteNodeIds,
     favoriteNodeIdSet,
     isFavoriteNode,
@@ -561,6 +567,7 @@ const useAppStore = defineStore('app', () => {
     nodeBandwidth,
     trafficPools,
     nodeSpecs,
+    nodeProviders,
     carrierPingRegion,
     generalCardEnabledMap,
     generalCardOrder,

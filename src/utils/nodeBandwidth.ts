@@ -146,6 +146,9 @@ export function formatTrafficLimit(bytes: number): string {
     return ''
   if (bytes % TiB === 0)
     return `${bytes / TiB} TB`
+  // plans sold as 1.5 TB etc.: at most two decimals, only from 1 TB up
+  if (bytes > TiB && (bytes * 100) % TiB === 0)
+    return `${bytes / TiB} TB`
   if (bytes % GiB === 0)
     return `${bytes / GiB} GB`
   return ''

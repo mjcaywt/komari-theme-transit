@@ -7,12 +7,13 @@ import { useDebounceFn } from '@vueuse/core'
 import { computed, defineAsyncComponent, nextTick, onActivated, onDeactivated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import DeferredRender from '@/components/DeferredRender.vue'
+import FilterTabBar from '@/components/FilterTabBar.vue'
 import MarkdownRenderer from '@/components/MarkdownRenderer.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Empty } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { useDailyExchangeRates } from '@/composables/useDailyExchangeRates'
 import { useOrderMoveFeedback } from '@/composables/useOrderMoveFeedback'
 import { useServerList } from '@/composables/useServerList'
@@ -23,7 +24,9 @@ import { UI_CONFIG } from '@/constants/ui'
 import { useAppStore } from '@/stores/app'
 import { useNodesStore } from '@/stores/nodes'
 import { applyHomeQuickControl, countHomeQuickControl, resolveActiveHomeQuickControl } from '@/utils/homeQuickControls'
+import { ALL_PROVIDERS, buildProviderTabs, filterNodesByProvider } from '@/utils/nodeProviders'
 import { isNodeMatchSearch } from '@/utils/nodeSearch'
+import { buildRegionGroupTabs } from '@/utils/regionGroupTabs'
 
 interface QuickControlOption {
   key: HomeQuickControlKey
@@ -66,10 +69,9 @@ defineOptions({
     RouteProbeSetupWizard: defineAsyncComponent(() => import('@/components/RouteProbeSetupWizard.vue')),
     ServerListPanel: defineAsyncComponent(() => import('@/components/ServerListPanel.vue')),
     SnapshotExportPanel: defineAsyncComponent(() => import('@/components/SnapshotExportPanel.vue')),
+    FilterTabBar,
     Tabs,
     TabsContent,
-    TabsList,
-    TabsTrigger,
     TransitDashboard: defineAsyncComponent(() => import('@/components/TransitDashboard.vue')),
     TransitNodeCard: defineAsyncComponent(() => import('@/components/TransitNodeCard.vue')),
   },
@@ -109,6 +111,7 @@ const routeProbeSetupOpen = ref(false)
 const homeOrderContainer = ref<HTMLElement | null>(null)
 const homeOrderViewBeforeEdit = ref<{
   group: string
+  provider: string
   search: string
   debouncedSearch: string
   quickControl: HomeQuickControlKey | null
@@ -177,6 +180,8 @@ const groups = computed(() => [
   { tab: '全部节点', name: 'all' },
   ...nodesStore.groups.map(g => ({ tab: g, name: g })),
 ])
+const regionTabs = computed(() => buildRegionGroupTabs(nodesStore.groups, nodesStore.visibleNodes))
+const providerTabs = computed(() => buildProviderTabs(appStore.nodeProviders, nodesStore.visibleNodes.map(node => node.uuid)))
 
 const showPrice = computed(() => appStore.privateFeaturesAllowed || !appStore.hidePriceWhenLoggedOut)
 const quickControlKeys = computed<HomeQuickControlKey[]>(() => appStore.homeQuickControlOrder.filter(key => key !== 'monthlyCost' || showPrice.value))
@@ -233,10 +238,21 @@ function getQuickControlCount(nodes: NodeData[], control: HomeQuickControlKey): 
 
 const groupNodeList = computed(() => {
   const selectedGroup = appStore.nodeSelectedGroup
-  if (selectedGroup === 'all')
-    return nodesStore.visibleNodes
-  return nodesStore.visibleNodes.filter(node => node.groups.includes(selectedGroup))
+  const regionNodes = selectedGroup === 'all'
+    ? nodesStore.visibleNodes
+    : nodesStore.visibleNodes.filter(node => node.groups.includes(selectedGroup))
+  return filterNodesByProvider(regionNodes, appStore.nodeProviders, appStore.nodeSelectedProvider)
 })
+
+watch(
+  providerTabs,
+  (tabs) => {
+    // wait for the theme settings: before they load only 全部服务商 exists
+    if (tabs.length > 1 && !tabs.some(tab => tab.name === appStore.nodeSelectedProvider))
+      appStore.nodeSelectedProvider = ALL_PROVIDERS
+  },
+  { immediate: true },
+)
 
 const nodeList = computed(() => {
   let filtered = groupNodeList.value
@@ -318,12 +334,14 @@ async function startHomeOrderEdit(): Promise<void> {
   }
   homeOrderViewBeforeEdit.value = {
     group: appStore.nodeSelectedGroup,
+    provider: appStore.nodeSelectedProvider,
     search: searchText.value,
     debouncedSearch: debouncedSearchText.value,
     quickControl: activeQuickControl.value,
   }
   resetHomeOrderAnnouncement()
   appStore.nodeSelectedGroup = 'all'
+  appStore.nodeSelectedProvider = ALL_PROVIDERS
   clearSearch()
   activeQuickControl.value = null
   homeOrder.beginOrderEdit()
@@ -341,6 +359,7 @@ function restoreHomeOrderView(): void {
   if (!previous)
     return
   appStore.nodeSelectedGroup = previous.group
+  appStore.nodeSelectedProvider = previous.provider
   searchText.value = previous.search
   debouncedSearchText.value = previous.debouncedSearch
   activeQuickControl.value = previous.quickControl
@@ -522,7 +541,23 @@ const nodeCardGridClass = computed(() => {
       :active="isViewActive"
     />
 
-    <TransitDashboard v-if="appStore.opsDashboardEnabled && isViewActive" :nodes="nodesStore.visibleNodes" />
+    <TransitDashboard v-if="appStore.opsDashboardEnabled && isViewActive" :nodes="nodesStore.visibleNodes">
+      <FilterTabBar
+        v-model="appStore.nodeSelectedGroup"
+        :tabs="regionTabs"
+        label="按地区筛选节点"
+        fallback-icon="tabler:world"
+        :disabled="homeOrder.editingOrder.value"
+      />
+      <FilterTabBar
+        v-if="providerTabs.length > 1"
+        v-model="appStore.nodeSelectedProvider"
+        :tabs="providerTabs"
+        label="按服务商筛选节点"
+        fallback-icon="tabler:server-2"
+        :disabled="homeOrder.editingOrder.value"
+      />
+    </TransitDashboard>
 
     <div
       class="node-info p-3 pt-0 sm:p-4 sm:pt-0 flex flex-col gap-4 relative z-1 pointer-events-none"
@@ -530,23 +565,28 @@ const nodeCardGridClass = computed(() => {
     >
       <div class="nodes min-w-0">
         <Tabs v-model="appStore.nodeSelectedGroup" class="w-full flex-col gap-4">
+          <template v-if="!appStore.opsDashboardEnabled">
+            <FilterTabBar
+              v-model="appStore.nodeSelectedGroup"
+              :tabs="regionTabs"
+              label="按地区筛选节点"
+              fallback-icon="tabler:world"
+              :disabled="homeOrder.editingOrder.value"
+            />
+            <FilterTabBar
+              v-if="providerTabs.length > 1"
+              v-model="appStore.nodeSelectedProvider"
+              :tabs="providerTabs"
+              label="按服务商筛选节点"
+              fallback-icon="tabler:server-2"
+              :disabled="homeOrder.editingOrder.value"
+            />
+          </template>
           <div class="flex flex-col gap-2 xl:flex-row xl:items-center">
             <div
               class="home-controls-scroll min-w-0 overflow-x-auto overscroll-x-contain rounded-sm pointer-events-auto touch-pan-x"
             >
               <div class="flex w-max gap-2">
-                <TabsList class="w-max h-8 bg-background/50 backdrop-blur-xl rounded-md pointer-events-auto">
-                  <TabsTrigger
-                    v-for="g in groups"
-                    :key="g.name"
-                    :value="g.name"
-                    :disabled="homeOrder.editingOrder.value"
-                    class="h-6.5 flex-none shrink-0 text-xs border-none data-[state=active]:text-selection shadow-none rounded-sm"
-                  >
-                    {{ g.tab }}
-                  </TabsTrigger>
-                </TabsList>
-
                 <div
                   v-if="showQuickControls && activeHomeTool === 'nodes'"
                   class="flex h-8 w-max items-center gap-1 rounded-md bg-background/50 px-1 backdrop-blur-xl pointer-events-auto"

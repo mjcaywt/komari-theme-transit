@@ -100,6 +100,15 @@ describe('formatTrafficLimit', () => {
     expect(formatTrafficLimit(0)).toBe('')
     expect(formatTrafficLimit(1234567)).toBe('')
   })
+
+  test('plans sold in fractional TB (1.5 TB) show as TB, but only from 1 TB up', () => {
+    expect(formatTrafficLimit(1.5 * TiB)).toBe('1.5 TB')
+    expect(formatTrafficLimit(1536 * GiB)).toBe('1.5 TB')
+    expect(formatTrafficLimit(2.25 * TiB)).toBe('2.25 TB')
+    expect(formatTrafficLimit(512 * GiB)).toBe('512 GB')
+    expect(formatTrafficLimit(1000 * GiB)).toBe('1000 GB')
+    expect(formatTrafficLimit(622 * GiB)).toBe('622 GB')
+  })
 })
 
 describe('trafficModeLabel', () => {
