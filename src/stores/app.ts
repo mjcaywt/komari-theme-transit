@@ -216,6 +216,7 @@ const useAppStore = defineStore('app', () => {
     topologyConfig,
     topologyRoute,
     topologyMetrics,
+    topologyPageUrl,
   } = createTopologySettings(themeSettings)
 
   const nodeControls = computed(() => parseNodeControls(
@@ -558,6 +559,7 @@ const useAppStore = defineStore('app', () => {
     topologyConfig,
     topologyRoute,
     topologyMetrics,
+    topologyPageUrl,
     nodeControls,
     /** 全站共享的分钟时钟，供「多久之前」这类相对时间显示保持自动刷新。 */
     minuteTick,

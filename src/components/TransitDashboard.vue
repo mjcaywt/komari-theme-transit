@@ -3,6 +3,7 @@ import type { NodeData } from '@/stores/nodes'
 import type { CurrencyCode } from '@/utils/financeHelper'
 import { computed, onMounted, ref } from 'vue'
 import NetworkTopology from '@/components/NetworkTopology.vue'
+import TopologyPageFrame from '@/components/TopologyPageFrame.vue'
 import TransitAlertStrip from '@/components/TransitAlertStrip.vue'
 import { useDailyExchangeRates } from '@/composables/useDailyExchangeRates'
 import { useAppStore } from '@/stores/app'
@@ -96,7 +97,8 @@ onMounted(() => {
       <!-- region tabs (HomeView) sit between the alert strip and the route panel -->
       <slot />
 
-      <NetworkTopology v-if="appStore.topologyEnabled" embedded :nodes="nodes" />
+      <TopologyPageFrame v-if="appStore.topologyEnabled && appStore.topologyPageUrl" :src="appStore.topologyPageUrl" />
+      <NetworkTopology v-else-if="appStore.topologyEnabled" embedded :nodes="nodes" />
     </div>
   </section>
 </template>

@@ -17,6 +17,8 @@ export interface TopologySettings {
   topologyConfig: ComputedRef<string>
   topologyRoute: ComputedRef<string>
   topologyMetrics: ComputedRef<string>
+  /** 首页嵌入的独立拓扑页（站内路径）；有值时取代内置的「线路状态」。 */
+  topologyPageUrl: ComputedRef<string>
 }
 
 export function createTopologySettings(themeSettings: ComputedRef<ThemeSettings>): TopologySettings {
@@ -38,5 +40,6 @@ export function createTopologySettings(themeSettings: ComputedRef<ThemeSettings>
     topologyConfig: computed(() => readStringSetting(themeSettings.value, 'topologyConfig')),
     topologyRoute: computed(() => readStringSetting(themeSettings.value, 'topologyRoute')),
     topologyMetrics: computed(() => readStringSetting(themeSettings.value, 'topologyMetrics')),
+    topologyPageUrl: computed(() => readStringSetting(themeSettings.value, 'topologyPageUrl')),
   }
 }
