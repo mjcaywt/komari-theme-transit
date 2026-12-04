@@ -37,7 +37,7 @@ const emit = defineEmits<{
       :disabled="props.disabled"
       :data-filter-tab="tab.name"
       class="filter-tab"
-      :class="props.modelValue === tab.name ? 'bg-background text-selection shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-background/40'"
+      :class="props.modelValue === tab.name ? 'filter-tab--active' : 'text-muted-foreground hover:text-foreground hover:bg-background/40'"
       @click="emit('update:modelValue', tab.name)"
     >
       <img
@@ -76,6 +76,14 @@ const emit = defineEmits<{
   transition:
     background-color 0.15s,
     color 0.15s;
+}
+
+/* filled in the selection colour: a background-coloured pill is invisible on the dark panel */
+.filter-tab--active {
+  background: var(--selection);
+  color: var(--success-foreground);
+  font-weight: 700;
+  box-shadow: 0 0 0 1px var(--selection), 0 4px 14px -6px var(--selection);
 }
 
 .filter-tab:disabled {

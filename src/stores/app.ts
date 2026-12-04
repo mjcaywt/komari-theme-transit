@@ -77,8 +77,9 @@ const useAppStore = defineStore('app', () => {
   const themeMode = useStorageAsync<ThemeMode>('themeMode', 'auto', localStorage)
   const lang = ref<Lang>('zh-CN')
   const { publicSettings, publicSettingsEpoch, applyPublicSettings, applyFetchedPublicSettings } = usePublicSettingsState()
-  const nodeSelectedGroup = useStorageAsync<string>('nodeSelectedGroup', 'all', localStorage)
-  const nodeSelectedProvider = useStorageAsync<string>('nodeSelectedProvider', 'all', localStorage)
+  // Not persisted: a page load always starts with every region and provider selected.
+  const nodeSelectedGroup = ref<string>('all')
+  const nodeSelectedProvider = ref<string>('all')
   const favoriteNodeIds = useStorageAsync<string[]>('theme:favorite-nodes:v1', [], localStorage)
   const isLoggedIn = ref<boolean>(getAuthSession().authenticated)
   const authStatus = ref(getAuthSession().status)
