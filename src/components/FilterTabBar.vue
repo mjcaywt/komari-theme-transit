@@ -83,7 +83,9 @@ const emit = defineEmits<{
   background: var(--selection);
   color: var(--success-foreground);
   font-weight: 700;
-  box-shadow: 0 0 0 1px var(--selection), 0 4px 14px -6px var(--selection);
+  box-shadow:
+    0 0 0 1px var(--selection),
+    0 4px 14px -6px var(--selection);
 }
 
 .filter-tab:disabled {
