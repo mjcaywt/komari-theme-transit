@@ -14,7 +14,7 @@ import { formatMbps, formatTrafficLimit, resolveBandwidth, trafficModeLabel } fr
 import { getDiskPercentage, getMemoryPercentage, getTrafficUsed } from '@/utils/nodeMetricsHelper'
 import { getOwnedDays, resolveOwnedSince } from '@/utils/nodeOwnedSince'
 import { getConfiguredNodeRole, getNodeRole } from '@/utils/nodeRoleHelper'
-import { formatMemoryUsed, nominalDiskText, nominalMemoryText, trafficResetText } from '@/utils/nodeSpecs'
+import { formatMemoryUsed, nominalDiskText, nominalMemoryText, trafficCyclePercent, trafficResetText } from '@/utils/nodeSpecs'
 import { getOSImage, getOSName } from '@/utils/osImageHelper'
 import { getRegionCode, getRegionDisplayName } from '@/utils/regionHelper'
 import { parseNodeRouteTag } from '@/utils/routeTag'
@@ -66,6 +66,9 @@ const memoryUsedText = computed(() => formatMemoryUsed(props.node.ram, formatByt
 const memoryTotalText = computed(() => nominalMemoryText(nodeSpec.value, props.node.mem_total))
 const diskTotalText = computed(() => nominalDiskText(nodeSpec.value, props.node.disk_total))
 const trafficResetLabel = computed(() => trafficResetText(nodeSpec.value, appStore.minuteTick.getTime()))
+// 流量条上的竖杠：重置周期过了多少。用量超过竖杠 = 用得比时间快。不限量的不画。
+const trafficCycle = computed(() => trafficLimited.value ? trafficCyclePercent(nodeSpec.value, appStore.minuteTick.getTime()) : null)
+const trafficCycleHint = computed(() => trafficCycle.value === null ? undefined : `重置周期已过 ${trafficCycle.value.toFixed(0)}%`)
 
 // 带宽来自主题设置 nodeBandwidth（Mbps）；note 是流量一行下面的小注（目前没用到）。
 const bandwidthPlan = computed(() => appStore.nodeBandwidth[props.node.uuid])
@@ -344,7 +347,7 @@ const statusEdgeStyle = computed(() => ({ '--node-status-tone': statusEdgeTone.v
               <span v-if="expiryDate" data-node-expiry-date class="max-w-full whitespace-nowrap text-[8px] tabular-nums" :class="expiryUrgent && 'text-rose-600/80 dark:text-rose-400/80'">{{ expiryDate }}</span>
             </div>
           </div>
-          <div data-node-traffic-row class="node-card-network-row min-w-0 px-2.5 py-1.5">
+          <div data-node-traffic-row class="node-card-network-row min-w-0 px-2.5 py-1.5" :title="trafficCycleHint">
             <div class="flex min-w-0 items-baseline justify-between gap-2">
               <span class="min-w-0 truncate text-slate-500">流量 · {{ trafficMode }}</span>
               <span v-if="trafficResetLabel" data-node-traffic-reset class="shrink-0 whitespace-nowrap tabular-nums text-slate-500">{{ trafficResetLabel }}</span>
@@ -354,7 +357,17 @@ const statusEdgeStyle = computed(() => ({ '--node-status-tone': statusEdgeTone.v
               <span v-if="trafficLimited" data-node-traffic-percent class="shrink-0 text-[10px] tabular-nums" :class="trafficPercentage >= 100 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'">{{ trafficPercentText }}%</span>
             </div>
             <!-- 不限量也画一条空轨道，同一排卡片的高度和线条对齐 -->
-            <ProgressThin class="mt-1" :percentage="trafficLimited ? trafficPercentage : 0" :status="trafficLimited ? resourceStatus(trafficPercentage) : 'default'" :height="3" />
+            <div class="relative mt-1">
+              <ProgressThin :percentage="trafficLimited ? trafficPercentage : 0" :status="trafficLimited ? resourceStatus(trafficPercentage) : 'default'" :height="3" />
+              <span
+                v-if="trafficCycle !== null"
+                data-node-traffic-cycle
+                role="img"
+                :aria-label="trafficCycleHint"
+                class="absolute -top-[3px] h-[9px] w-[2px] -translate-x-1/2 rounded-full bg-slate-700 dark:bg-slate-100"
+                :style="{ left: `${trafficCycle}%` }"
+              />
+            </div>
             <div v-if="trafficFootnote" data-node-traffic-note class="mt-1 break-words text-[8px] text-slate-500">
               {{ trafficFootnote }}
             </div>

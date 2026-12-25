@@ -197,6 +197,28 @@ export function nextTrafficResetAt(resetDay: number, tz: string | undefined, now
   return null
 }
 
+/** 当前重置周期已经过去的百分比（0–100）；没配置重置日返回 null。 */
+export function trafficCyclePercent(spec: NodeSpec | undefined, nowMs: number): number | null {
+  if (!spec?.resetDay)
+    return null
+  const next = nextTrafficResetAt(spec.resetDay, spec.resetTz, nowMs)
+  if (next === null)
+    return null
+  const zone = spec.resetTz || 'UTC'
+  let { year, month } = zonedParts(nowMs, zone)
+  for (let i = 0; i < 3; i++) {
+    const start = actualResetDate(year, month, spec.resetDay, zone)
+    if (start <= nowMs)
+      return (nowMs - start) / (next - start) * 100
+    month -= 1
+    if (month < 1) {
+      month = 12
+      year -= 1
+    }
+  }
+  return null
+}
+
 function sgtDay(ms: number): number {
   return Math.floor((ms + SGT_OFFSET_MS) / DAY_MS)
 }

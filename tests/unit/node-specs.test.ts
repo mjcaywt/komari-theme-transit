@@ -6,6 +6,7 @@ import {
   nominalDiskText,
   nominalMemoryText,
   parseNodeSpecs,
+  trafficCyclePercent,
   trafficResetText,
 } from '../../src/utils/nodeSpecs'
 
@@ -99,5 +100,32 @@ describe('trafficResetText', () => {
     expect(trafficResetText({ resetDay: 30, resetTz: 'Asia/Hong_Kong' }, sgt('2026-11-29T20:00:00'))).toBe('明天重置')
     expect(trafficResetText({ resetDay: 1, resetTz: 'Etc/UTC' }, sgt('2026-12-01T03:00:00'))).toBe('今天重置')
     expect(trafficResetText(undefined, now)).toBe('')
+  })
+})
+
+describe('trafficCyclePercent', () => {
+  test('share of the current cycle that has passed, host-local midnight to midnight', () => {
+    // 12-10 → 01-10 共 31 天；过了 15.5 天就是一半
+    expect(trafficCyclePercent({ resetDay: 10, resetTz: 'Asia/Shanghai' }, sgt('2026-12-25T12:00:00'))).toBeCloseTo(50, 6)
+    // 重置那一刻归零，前一分钟接近 100
+    expect(trafficCyclePercent({ resetDay: 10, resetTz: 'Asia/Shanghai' }, sgt('2026-12-10T00:00:00'))).toBe(0)
+    expect(trafficCyclePercent({ resetDay: 10, resetTz: 'Asia/Shanghai' }, sgt('2026-12-09T23:59:00'))).toBeGreaterThan(99.9)
+    // 纽约 6 号 0 点 = 新加坡 6 号 13 点：之前还算上个周期
+    expect(trafficCyclePercent({ resetDay: 6, resetTz: 'America/New_York' }, sgt('2027-01-06T12:59:00'))).toBeGreaterThan(99.9)
+    expect(trafficCyclePercent({ resetDay: 6, resetTz: 'America/New_York' }, sgt('2027-01-06T13:00:00'))).toBe(0)
+  })
+
+  test('a day the month lacks rolls to the 1st, like the agent', () => {
+    // 30 号重置：01-30 → 03-01（30 天）→ 03-30（29 天）
+    const spec = { resetDay: 30, resetTz: 'Asia/Hong_Kong' }
+    expect(trafficCyclePercent(spec, sgt('2027-02-14T00:00:00'))).toBeCloseTo(50, 6)
+    expect(trafficCyclePercent(spec, sgt('2027-03-01T00:00:00'))).toBe(0)
+    expect(trafficCyclePercent(spec, sgt('2027-03-15T12:00:00'))).toBeCloseTo(50, 6)
+  })
+
+  test('no reset day → null', () => {
+    expect(trafficCyclePercent(undefined, Date.now())).toBeNull()
+    expect(trafficCyclePercent({ memGB: 1 }, Date.now())).toBeNull()
+    expect(trafficCyclePercent({ resetDay: 10 }, Number.NaN)).toBeNull()
   })
 })
