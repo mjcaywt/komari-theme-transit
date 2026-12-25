@@ -29,7 +29,14 @@ const poolTraffic = computed(() => {
 })
 const candidate = computed<NodeAlert | null>(() => isMaintenance.value
   ? null
-  : getPrimaryNodeAlert(props.node, carrierDisplays.value, carrierScopeLabel.value, panelMode.value, poolTraffic.value))
+  : getPrimaryNodeAlert(
+      props.node,
+      carrierDisplays.value,
+      carrierScopeLabel.value,
+      panelMode.value,
+      poolTraffic.value,
+      appStore.nodeCardPanels[props.node.uuid]?.ignoreCarrierLoss,
+    ))
 const sampleToken = computed(() => {
   const carrierToken = carrierDisplays.value
     .map(carrier => carrier.latencyBars.at(-1)?.key ?? `${carrier.key}:empty`)

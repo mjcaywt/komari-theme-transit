@@ -133,11 +133,16 @@ export function getPrimaryNodeAlert(
   scopeLabel = '',
   panelMode?: Exclude<NodeCardPanelMode, 'auto'>,
   traffic: TrafficOverride | null = null,
+  ignoreCarrierLoss?: readonly string[],
 ): NodeAlert | null {
   const alerts = [...getRealtimeNodeAlerts(node, traffic)]
+  // 指定运营商只免丢包告警，延迟照常判断。
+  const alertCarriers = ignoreCarrierLoss?.length
+    ? carriers.map(carrier => ignoreCarrierLoss.includes(carrier.key) ? { ...carrier, alertLoss: null } : carrier)
+    : carriers
   // 只有卡片显示三网质量时，三网丢包/延迟才参与告警；落地机等显示自定义 Ping 的卡片不因此标红。
   const carrierAlert = panelMode === undefined || panelMode === 'carrier'
-    ? getCarrierNodeAlert(node, carriers, scopeLabel)
+    ? getCarrierNodeAlert(node, alertCarriers, scopeLabel)
     : null
   if (carrierAlert)
     alerts.push(carrierAlert)

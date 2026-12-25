@@ -126,3 +126,17 @@ describe('pingFrom (rows measured by another node)', () => {
     expect(parseNodeCardPanelConfigs(merged).nat?.pingFrom).toEqual({ '日本→懒猫KR': { node: 'dzp', label: '日本' } })
   })
 })
+
+describe('ignoreCarrierLoss', () => {
+  test('keeps known carriers only and drops an empty list', () => {
+    expect(parseNodeCardPanelConfigs({
+      a: { mode: 'carrier', ignoreCarrierLoss: ['mobile', 'telecom', 'nope', 1] },
+      b: { mode: 'carrier', ignoreCarrierLoss: ['nope'] },
+      c: { mode: 'carrier', ignoreCarrierLoss: 'telecom' },
+    })).toEqual({
+      a: { mode: 'carrier', ignoreCarrierLoss: ['telecom', 'mobile'] },
+      b: { mode: 'carrier' },
+      c: { mode: 'carrier' },
+    })
+  })
+})

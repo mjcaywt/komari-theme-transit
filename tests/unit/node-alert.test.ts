@@ -160,3 +160,20 @@ describe('getPrimaryNodeAlert', () => {
     expect(getPrimaryNodeAlert(node({ disk: 95 * GIB }), lossy, '山东三网', 'ping')?.detail).toBe('磁盘 95.0%')
   })
 })
+
+describe('ignoreCarrierLoss (per-node, per-carrier)', () => {
+  test('the listed carrier keeps its latency alert but never alerts on loss', () => {
+    const lossy = carrier({ lossDisplay: '40' })
+    expect(getPrimaryNodeAlert(node(), [lossy], '', 'carrier')?.key).toBe('node-1:carrier:telecom:loss')
+    expect(getPrimaryNodeAlert(node(), [lossy], '', 'carrier', null, ['telecom'])).toBeNull()
+    expect(getPrimaryNodeAlert(node(), [carrier({ lossDisplay: '40', latencyDisplay: '300' })], '', 'carrier', null, ['telecom'])?.key)
+      .toBe('node-1:carrier:telecom:latency')
+  })
+
+  test('other carriers and offline still alert', () => {
+    const unicom = carrier({ key: 'unicom', label: '联通', lossDisplay: '20' })
+    expect(getPrimaryNodeAlert(node(), [carrier({ lossDisplay: '40' }), unicom], '', 'carrier', null, ['telecom'])?.key)
+      .toBe('node-1:carrier:unicom:loss')
+    expect(getPrimaryNodeAlert(node({ online: false }), [], '', 'carrier', null, ['telecom'])?.key).toBe('node-1:offline')
+  })
+})

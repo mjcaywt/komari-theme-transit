@@ -20,11 +20,15 @@ export interface PingRowSource {
   label?: string
 }
 
+export type CarrierLossKey = 'telecom' | 'mobile' | 'unicom'
+
 export interface NodeCardPanelConfig {
   mode: NodeCardPanelMode
   pingTasks?: string[]
   /** task name → which node's records hold it; tasks not listed are read from the card's own node */
   pingFrom?: Record<string, PingRowSource>
+  /** 这些运营商的丢包不参与告警（数值照常显示，延迟和其他告警不变） */
+  ignoreCarrierLoss?: CarrierLossKey[]
 }
 
 export type NodeCardPanelConfigs = Record<string, NodeCardPanelConfig>
@@ -125,7 +129,14 @@ export function parseNodeCardPanelConfigs(value: unknown): NodeCardPanelConfigs 
     const source = raw as Record<string, unknown>
     if (!isNodeCardPanelMode(source.mode))
       continue
-    result[uuid] = buildConfig(source.mode, source.pingTasks, source.pingFrom)
+    const config = buildConfig(source.mode, source.pingTasks, source.pingFrom)
+    const ignored = source.ignoreCarrierLoss
+    if (Array.isArray(ignored)) {
+      const carriers = (['telecom', 'mobile', 'unicom'] as const).filter(key => ignored.includes(key))
+      if (carriers.length)
+        config.ignoreCarrierLoss = carriers
+    }
+    result[uuid] = config
   }
   return result
 }
